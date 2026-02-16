@@ -1,0 +1,41 @@
+name: Build iOS App
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:   # 允許手動觸發
+
+jobs:
+  build:
+    runs-on: macos-14   # Apple Silicon runner (免費)
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Select Xcode version
+      run: sudo xcode-select -s /Applications/Xcode_15.4.app/Contents/Developer
+
+    - name: Show Xcode version
+      run: xcodebuild -version
+
+    - name: Build for Simulator
+      run: |
+        xcodebuild build \
+          -project ESP32CamCar.xcodeproj \
+          -scheme ESP32CamCar \
+          -sdk iphonesimulator \
+          -configuration Release \
+          -derivedDataPath ./build \
+          CODE_SIGNING_ALLOWED=NO
+
+    - name: Zip App
+      run: |
+        cd ./build/Build/Products/Release-iphonesimulator
+        zip -r ../../../../ESP32CamCar-simulator.zip ESP32CamCar.app
+
+    - name: Upload App artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: ESP32CamCar-simulator
+        path: ESP32CamCar-simulator.zip
+        retention-days: 30
