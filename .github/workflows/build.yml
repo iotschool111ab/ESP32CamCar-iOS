@@ -3,21 +3,22 @@ name: Build iOS App
 on:
   push:
     branches: [main]
-  workflow_dispatch:   # 允許手動觸發
+  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: macos-14   # Apple Silicon runner (免費)
+    runs-on: macos-14
 
     steps:
     - uses: actions/checkout@v4
 
-    - name: Select Xcode version
+    - name: Select Xcode
       run: sudo xcode-select -s /Applications/Xcode_15.4.app/Contents/Developer
 
     - name: Show Xcode version
       run: xcodebuild -version
 
+    # --- 模擬器版 ---
     - name: Build for Simulator
       run: |
         xcodebuild build \
@@ -25,17 +26,44 @@ jobs:
           -scheme ESP32CamCar \
           -sdk iphonesimulator \
           -configuration Release \
-          -derivedDataPath ./build \
+          -derivedDataPath ./build-sim \
           CODE_SIGNING_ALLOWED=NO
 
-    - name: Zip App
+    - name: Zip Simulator App
       run: |
-        cd ./build/Build/Products/Release-iphonesimulator
+        cd ./build-sim/Build/Products/Release-iphonesimulator
         zip -r ../../../../ESP32CamCar-simulator.zip ESP32CamCar.app
 
-    - name: Upload App artifact
+    - name: Upload Simulator App
       uses: actions/upload-artifact@v4
       with:
         name: ESP32CamCar-simulator
         path: ESP32CamCar-simulator.zip
+        retention-days: 30
+
+    # --- 實機版（未簽署，供 Sideloadly 簽署用）---
+    - name: Build for Device (unsigned)
+      run: |
+        xcodebuild build \
+          -project ESP32CamCar.xcodeproj \
+          -scheme ESP32CamCar \
+          -sdk iphoneos \
+          -configuration Release \
+          -derivedDataPath ./build-device \
+          CODE_SIGN_IDENTITY="-" \
+          CODE_SIGNING_REQUIRED=NO \
+          CODE_SIGNING_ALLOWED=NO \
+          AD_HOC_CODE_SIGNING_ALLOWED=YES
+
+    - name: Package unsigned IPA
+      run: |
+        mkdir -p Payload
+        cp -r ./build-device/Build/Products/Release-iphoneos/ESP32CamCar.app Payload/
+        zip -r ESP32CamCar-unsigned.ipa Payload
+
+    - name: Upload unsigned IPA
+      uses: actions/upload-artifact@v4
+      with:
+        name: ESP32CamCar-unsigned-ipa
+        path: ESP32CamCar-unsigned.ipa
         retention-days: 30
